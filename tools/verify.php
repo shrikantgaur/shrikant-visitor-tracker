@@ -152,6 +152,44 @@ check( 'chart series reaches the script', strpos( $localised, '"trend"' ) !== fa
 $routes = array_filter( array_keys( rest_get_server()->get_routes() ), static fn( $r ) => str_starts_with( $r, '/shrikant-vt' ) );
 check( 'REST routes registered', count( $routes ) . ' routes', count( $routes ) > 0 );
 
+// ── The async beacon records the page, not admin-ajax.php ───────────────────
+// In async mode every view used to be stored as admin-ajax.php with no UTM:
+// the server built page_url and read utm_* from the AJAX request itself.
+if ( method_exists( 'Shrikant_VT_Tracker', 'page_from_beacon' ) ) {
+	[ $page, $utm ] = Shrikant_VT_Tracker::page_from_beacon( home_url( '/some-post/?utm_source=youtube&utm_medium=video#comments' ) );
+	check( 'beacon URL is the page, without #fragment', $page, home_url( '/some-post/?utm_source=youtube&utm_medium=video' ) === $page );
+	check( 'beacon URL carries its UTM', ( $utm['utm_source'] ?? '' ) . '/' . ( $utm['utm_medium'] ?? '' ), 'youtube' === ( $utm['utm_source'] ?? '' ) && 'video' === ( $utm['utm_medium'] ?? '' ) );
+	[ $foreign ] = Shrikant_VT_Tracker::page_from_beacon( 'https://another-site.example/page/' );
+	check( "another site's URL is refused", '' === $foreign ? 'refused' : $foreign, '' === $foreign );
+} else {
+	check( 'Shrikant_VT_Tracker::page_from_beacon exists', 'missing', false );
+}
+
+// End to end, the way a browser sends it: a logged-out POST to admin-ajax.php.
+if ( ( new Shrikant_VT_Settings() )->async_tracking() ) {
+	wp_set_current_user( 0 );
+	$beacon_nonce = wp_create_nonce( 'shrikant_vt_async_track' );
+	wp_set_current_user( 1 );
+	$marker = 'verify-' . wp_generate_password( 10, false );
+	$url    = home_url( '/?utm_source=verify&utm_campaign=' . $marker );
+	$res    = wp_remote_post( admin_url( 'admin-ajax.php' ), [
+		'timeout'    => 20,
+		'user-agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+		'body'       => [ 'action' => 'shrikant_vt_async_track', 'nonce' => $beacon_nonce, 'pid' => 0, 'ref' => '', 'url' => $url ],
+	] );
+	$said = is_wp_error( $res ) ? $res->get_error_message() : wp_remote_retrieve_body( $res );
+	$raw  = Shrikant_VT_DB::raw_table();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- a check script reading its own test row.
+	$row  = $wpdb->get_row( $wpdb->prepare( "SELECT id, page_url, utm_source FROM {$raw} WHERE utm_campaign = %s", $marker ) );
+	check( 'an async view stores the page URL', $row ? $row->page_url : 'no row: ' . substr( (string) $said, 0, 80 ), $row && $row->page_url === $url );
+	check( 'an async view stores its UTM', $row ? $row->utm_source : 'no row', $row && 'verify' === $row->utm_source );
+	if ( $row ) {
+		$wpdb->delete( $raw, [ 'id' => (int) $row->id ], [ '%d' ] ); // leave the data as it was
+	}
+} else {
+	check( 'async beacon (end to end)', 'skipped: async tracking is off here', true );
+}
+
 $mine = array_values( array_unique( array_filter( $caught, static fn( $e ) => stripos( $e, 'shrikant' ) !== false ) ) );
 check( 'no warnings with WP_DEBUG on', $mine ? $mine[0] : 'none', empty( $mine ) );
 

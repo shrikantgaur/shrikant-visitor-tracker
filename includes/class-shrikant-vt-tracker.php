@@ -47,6 +47,9 @@ final class Shrikant_VT_Tracker {
     /** AJAX action for async tracking. */
     private const AJAX_ACTION = 'shrikant_vt_async_track';
 
+    /** Campaign parameters stored with a view. */
+    private const UTM_PARAMS = [ 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term' ];
+
     public function __construct(
         private readonly Shrikant_VT_Settings      $settings,
         private readonly Shrikant_VT_Privacy       $privacy,
@@ -146,6 +149,15 @@ final class Shrikant_VT_Tracker {
         if ( ! empty( $_POST['ref'] ) ) {
             $data['referrer_raw'] = sanitize_url( wp_unslash( $_POST['ref'] ) );
             [ $data['referrer_type'], $data['referrer_url'] ] = $this->categorise_referrer( $data['referrer_raw'] );
+        }
+        // The page itself. This request is admin-ajax.php, so collect_data() saw that
+        // address and no utm_* parameters; the beacon sends the page's own URL.
+        if ( ! empty( $_POST['url'] ) ) {
+            [ $page_url, $utm ] = self::page_from_beacon( sanitize_url( wp_unslash( $_POST['url'] ) ) );
+            if ( '' !== $page_url ) {
+                $data['page_url'] = $page_url;
+                $data['utm']      = $utm;
+            }
         }
 
         $this->do_track( $data );
@@ -391,9 +403,8 @@ final class Shrikant_VT_Tracker {
      * @return array<string,string>
      */
     private function extract_utm(): array {
-        $params = [ 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term' ];
-        $utm    = [];
-        foreach ( $params as $param ) {
+        $utm = [];
+        foreach ( self::UTM_PARAMS as $param ) {
             // phpcs:disable WordPress.Security.NonceVerification.Recommended -- this reads the campaign tags off an ordinary page view by an anonymous visitor. There is no form and no state change, so there is no nonce to check; the values are sanitised and only ever stored.
             $utm[ $param ] = isset( $_GET[ $param ] )
                 ? sanitize_text_field( wp_unslash( $_GET[ $param ] ) )
@@ -401,6 +412,37 @@ final class Shrikant_VT_Tracker {
             // phpcs:enable WordPress.Security.NonceVerification.Recommended
         }
         return $utm;
+    }
+
+    /**
+     * The page an async beacon reports, and the campaign tags in its address.
+     *
+     * In async mode the request is admin-ajax.php, so the page's address and its
+     * utm_* parameters exist only in the URL the browser sends. Only an address on
+     * this site is accepted, so a forged ping cannot fill the table with other
+     * sites' URLs; the #fragment is dropped and the result fits the column.
+     *
+     * @param string $url The URL the beacon sent (location.href).
+     * @return array{0:string,1:array<string,string>} [ page URL, utm values ], or [ '', [] ] if not on this site.
+     */
+    public static function page_from_beacon( string $url ): array {
+        $host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+        $site = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+        if ( '' === $host || $host !== $site ) {
+            return [ '', [] ];
+        }
+
+        $query = [];
+        parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+        $utm = [];
+        foreach ( self::UTM_PARAMS as $param ) {
+            $utm[ $param ] = isset( $query[ $param ] ) && is_string( $query[ $param ] )
+                ? sanitize_text_field( $query[ $param ] )
+                : '';
+        }
+
+        $page = esc_url_raw( explode( '#', $url, 2 )[0] );
+        return [ substr( $page, 0, 512 ), $utm ];
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

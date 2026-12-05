@@ -3,7 +3,7 @@
  * Plugin Name:       Shrikant Visitor Tracker
  * Plugin URI:        https://github.com/shrikantgaur/shrikant-visitor-tracker
  * Description:       Visitor analytics that counts correctly behind a page cache, and imports your old view counter's history instead of throwing it away.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.3
  * Requires PHP:      8.2
  * Author:            Shri Kant Gaur
@@ -49,7 +49,7 @@ declare( strict_types=1 );
 defined( 'ABSPATH' ) || exit;
 
 // ── Plugin constants ──────────────────────────────────────────────────────────
-define( 'Shrikant_VT_VERSION',     '1.0.0' );
+define( 'Shrikant_VT_VERSION',     '1.0.1' );
 define( 'Shrikant_VT_FILE',        __FILE__ );
 define( 'Shrikant_VT_DIR',         plugin_dir_path( __FILE__ ) );
 define( 'Shrikant_VT_URL',         plugin_dir_url( __FILE__ ) );

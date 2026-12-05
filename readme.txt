@@ -3,7 +3,7 @@ Contributors: shrikantgaur
 Tags: analytics, visitors, statistics, privacy, gdpr
 Requires at least: 6.3
 Tested up to: 7.1
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 Requires PHP: 8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -134,10 +134,16 @@ Yes. Run `wp shrikant-vt stats today`, `wp shrikant-vt top-pages --limit=20`, `w
 
 == Changelog ==
 
+= 1.0.1 =
+* Fix: with async tracking on, every view was stored as admin-ajax.php with no UTM tags. Views now record the page the visitor was on and its utm_* campaign tags. Only addresses on your own site are accepted from the browser.
+
 = 1.0.0 =
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.0.1 =
+If you use async tracking, update: page and campaign reports were showing admin-ajax.php instead of your pages.
 
 = 1.0.0 =
 Initial release — activate and visit SK Analytics in your admin sidebar.
